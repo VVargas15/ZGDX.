@@ -950,6 +950,7 @@ body.authview .top{display:none}
           <button id="aTabP" class="admitem" type="button"><span class="ai">👥</span><span class="at">Jugadores</span><b id="cP">0</b></button>
           <p class="admgrp">Herramientas</p>
           <button id="aTabA" class="admitem" type="button"><span class="ai">🤖</span><span class="at">Asistente IA</span></button>
+          <button id="aTabD" class="admitem" type="button"><span class="ai">💾</span><span class="at">Copia de datos</span></button>
         </nav>
         <a class="admback" href="index.html">← Ir al juego</a>
       </aside>
@@ -2101,6 +2102,52 @@ body.authview .top{display:none}
     filtrar();
   }
 
+  function renderAdminDatos(body) {
+    body.className = 'stack';
+    var msg = el('p', 'small'); msg.setAttribute('role', 'status');
+    function claves() { var r = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('zgdx:') === 0) r.push(k); } return r; }
+    var c1 = el('div', 'pcard');
+    c1.append(el('h3', null, '1. Exportar (descargar)'));
+    c1.append(el('p', 'small', 'Descarga un archivo con tus actividades, ejercicios y recursos de ESTA dirección. Hazlo en la dirección donde ya tienes tu contenido.'));
+    var lb = el('label', 'trow'); lb.style.cursor = 'pointer'; lb.append(el('span', null, 'Incluir también jugadores (cuentas y puntos)'));
+    var chk = el('input'); chk.type = 'checkbox'; chk.checked = false; chk.setAttribute('role', 'switch'); lb.append(chk, el('span', 'sw')); c1.append(lb);
+    var bx = el('button', 'btn small', 'Descargar mis datos'); bx.type = 'button';
+    bx.addEventListener('click', function () {
+      var datos = {}, n = 0;
+      claves().forEach(function (k) { if (!chk.checked && k === 'zgdx:players') return; datos[k] = localStorage.getItem(k); n++; });
+      var blob = new Blob([JSON.stringify({ app: 'zgdx', version: 1, fecha: new Date().toISOString(), datos: datos })], { type: 'application/json' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'zgdx-datos-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      msg.textContent = 'Listo: se descargó el archivo con ' + n + ' grupos de datos.';
+    });
+    c1.append(bx);
+    var c2 = el('div', 'pcard');
+    c2.style.marginTop = '14px';
+    c2.append(el('h3', null, '2. Importar (cargar)'));
+    c2.append(el('p', 'small', 'En la dirección nueva (por ejemplo zgdx.netlify.app/admin) elige el archivo descargado. Reemplaza el contenido que tenga esa dirección.'));
+    var fi = el('input'); fi.type = 'file'; fi.accept = '.json,application/json'; fi.hidden = true;
+    var bi = el('button', 'btn small', 'Elegir archivo e importar'); bi.type = 'button';
+    bi.addEventListener('click', function () { fi.click(); });
+    fi.addEventListener('change', function () {
+      var file = fi.files && fi.files[0]; if (!file) return;
+      var rd = new FileReader();
+      rd.onload = function () {
+        try {
+          var j = JSON.parse(String(rd.result)), d = j && j.app === 'zgdx' ? j.datos : null;
+          if (!d || typeof d !== 'object') throw new Error('x');
+          var ks = Object.keys(d).filter(function (k) { return k.indexOf('zgdx:') === 0 && typeof d[k] === 'string'; });
+          if (!ks.length) throw new Error('x');
+          if (!window.confirm('Se van a cargar ' + ks.length + ' grupos de datos y se reemplazará lo que haya en esta dirección. ¿Continuar?')) { fi.value = ''; return; }
+          ks.forEach(function (k) { localStorage.setItem(k, d[k]); });
+          msg.textContent = 'Importado. Recargando…'; setTimeout(function () { location.reload(); }, 600);
+        } catch (e) { msg.textContent = 'Ese archivo no es una copia válida de ZGDX.'; }
+      };
+      rd.readAsText(file);
+    });
+    c2.append(bi, fi);
+    body.append(c1, c2, msg);
+  }
+
   function renderAdmin() {
     if (!isAdmin) return;
     $('aTabQ').classList.toggle('on', aTab === 'q');
@@ -2108,7 +2155,8 @@ body.authview .top{display:none}
     $('aTabR').classList.toggle('on', aTab === 'r');
     $('aTabE').classList.toggle('on', aTab === 'e');
     $('aTabA').classList.toggle('on', aTab === 'a');
-    var HD = { a: ['Herramientas', 'Asistente IA', 'Genera preguntas, guías y edita contenido de Ejercicios, Practicar y Actividades.'], q: ['Contenido', 'Actividades', 'Crea y edita las actividades con sus preguntas.'], e: ['Contenido', 'Ejercicios', 'Temas de práctica (Matemáticas, Trading…) con sus preguntas. Son aparte de las actividades.'], r: ['Contenido', 'Practicar', 'Videos y PDF que ven los jugadores en la pestaña Practicar.'], p: ['Comunidad', 'Jugadores', 'Cuentas registradas y su puntaje.'] }[aTab];
+    $('aTabD').classList.toggle('on', aTab === 'd');
+    var HD = { a: ['Herramientas', 'Asistente IA', 'Genera preguntas, guías y edita contenido de Ejercicios, Practicar y Actividades.'], q: ['Contenido', 'Actividades', 'Crea y edita las actividades con sus preguntas.'], e: ['Contenido', 'Ejercicios', 'Temas de práctica (Matemáticas, Trading…) con sus preguntas. Son aparte de las actividades.'], r: ['Contenido', 'Practicar', 'Videos y PDF que ven los jugadores en la pestaña Practicar.'], p: ['Comunidad', 'Jugadores', 'Cuentas registradas y su puntaje.'] , d: ['Herramientas', 'Copia de datos', 'Pasa tu contenido de una dirección a otra, o guarda una copia de seguridad.'] }[aTab];
     if (draft) HD = draft.tema ? ['Ejercicios', draft.id ? 'Editar tema' : 'Nuevo tema', 'Elige nombre, ícono y color, y escribe las preguntas.'] : ['Actividades', draft.id ? 'Editar actividad' : 'Nueva actividad', 'Escribe las preguntas y marca la respuesta correcta.'];
     if (draftR) HD = ['Practicar', draftR.id ? 'Editar recurso' : 'Nuevo recurso', 'Agrega un enlace o sube un archivo pequeño.'];
     $('admCrumb').textContent = HD[0]; $('admTitle').textContent = HD[1]; $('admSub').textContent = HD[2];
@@ -2120,7 +2168,7 @@ body.authview .top{display:none}
     if (!isAdmin) { body.append(el('p', 'lead', 'Solo el administrador puede entrar aquí.')); return; }
     if (draft) { renderEditor(body); return; }
     if (draftR) { renderEditorR(body); return; }
-    if (aTab === 'a') renderAdminIA(body); else if (aTab === 'q') renderAdminQuizzes(body); else if (aTab === 'e') renderAdminTemas(body); else if (aTab === 'r') renderAdminRecursos(body); else renderAdminPlayers(body);
+    if (aTab === 'd') renderAdminDatos(body); else if (aTab === 'a') renderAdminIA(body); else if (aTab === 'q') renderAdminQuizzes(body); else if (aTab === 'e') renderAdminTemas(body); else if (aTab === 'r') renderAdminRecursos(body); else renderAdminPlayers(body);
     vestir(body);
   }
 
@@ -2844,6 +2892,7 @@ body.authview .top{display:none}
   $('aTabE').addEventListener('click', function () { aTab = 'e'; draft = null; draftR = null; confirmId = null; renderAdmin(); });
   $('aTabR').addEventListener('click', function () { aTab = 'r'; draft = null; draftR = null; confirmId = null; renderAdmin(); });
   $('aTabA').addEventListener('click', function () { aTab = 'a'; draft = null; draftR = null; confirmId = null; renderAdmin(); });
+  $('aTabD').addEventListener('click', function () { aTab = 'd'; draft = null; draftR = null; confirmId = null; renderAdmin(); });
   $('aTabP').addEventListener('click', function () { aTab = 'p'; draftR = null; draft = null; confirmId = null; renderAdmin(); });
   $('nextBtn').addEventListener('click', next);
   $('checkBtn').addEventListener('click', check);
