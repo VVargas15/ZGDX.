@@ -1265,6 +1265,23 @@ html.light .rcard b{color:var(--fg)}
     renderAdmin();
   }
 
+  /* Contenido publicado: si existe contenido.json junto a la página, todos ven esas actividades. */
+  var PUB_COLS = ['zgdx:quizzes', 'zgdx:ejercicios', 'zgdx:recursos'];
+  async function cargarPublicado() {
+    if (adminPage) return;
+    try {
+      var r = await fetch('contenido.json', { cache: 'no-store' });
+      if (!r.ok) return;
+      var j = await r.json();
+      if (!j || j.app !== 'zgdx' || !j.datos || typeof j.datos !== 'object') return;
+      var v = String(j.fecha || '');
+      if (v && localStorage.getItem('zgdx:pubV') === v) return;
+      PUB_COLS.forEach(function (k) { if (typeof j.datos[k] === 'string') localStorage.setItem(k, j.datos[k]); });
+      localStorage.setItem('zgdx:seedT', '1');
+      if (v) localStorage.setItem('zgdx:pubV', v);
+    } catch (e) {}
+  }
+
   async function init() {
     if (adminPage) {
       showView('admin');
@@ -1272,7 +1289,7 @@ html.light .rcard b{color:var(--fg)}
       $('adminBody').textContent = '';
       $('adminBody').append(el('p', 'lead', 'Comprobando acceso…'));
     }
-    try { db = localDb(); seed(); } catch (e) { db = null; }
+    try { await cargarPublicado(); db = localDb(); seed(); } catch (e) { db = null; }
     userCap = { id: async function () { return 'local'; } };
     canWrite = true;
     isAdmin = sget('zgdx-admin') === ADMIN_HASH;

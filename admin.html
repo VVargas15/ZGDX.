@@ -1266,6 +1266,23 @@ body.authview .top{display:none}
     renderAdmin();
   }
 
+  /* Contenido publicado: si existe contenido.json junto a la página, todos ven esas actividades. */
+  var PUB_COLS = ['zgdx:quizzes', 'zgdx:ejercicios', 'zgdx:recursos'];
+  async function cargarPublicado() {
+    if (adminPage) return;
+    try {
+      var r = await fetch('contenido.json', { cache: 'no-store' });
+      if (!r.ok) return;
+      var j = await r.json();
+      if (!j || j.app !== 'zgdx' || !j.datos || typeof j.datos !== 'object') return;
+      var v = String(j.fecha || '');
+      if (v && localStorage.getItem('zgdx:pubV') === v) return;
+      PUB_COLS.forEach(function (k) { if (typeof j.datos[k] === 'string') localStorage.setItem(k, j.datos[k]); });
+      localStorage.setItem('zgdx:seedT', '1');
+      if (v) localStorage.setItem('zgdx:pubV', v);
+    } catch (e) {}
+  }
+
   async function init() {
     if (adminPage) {
       showView('admin');
@@ -1273,7 +1290,7 @@ body.authview .top{display:none}
       $('adminBody').textContent = '';
       $('adminBody').append(el('p', 'lead', 'Comprobando acceso…'));
     }
-    try { db = localDb(); seed(); } catch (e) { db = null; }
+    try { await cargarPublicado(); db = localDb(); seed(); } catch (e) { db = null; }
     userCap = { id: async function () { return 'local'; } };
     canWrite = true;
     isAdmin = sget('zgdx-admin') === ADMIN_HASH;
@@ -2106,15 +2123,28 @@ body.authview .top{display:none}
     body.className = 'stack';
     var msg = el('p', 'small'); msg.setAttribute('role', 'status');
     function claves() { var r = []; for (var i = 0; i < localStorage.length; i++) { var k = localStorage.key(i); if (k && k.indexOf('zgdx:') === 0) r.push(k); } return r; }
-    var c1 = el('div', 'pcard');
-    c1.append(el('h3', null, '1. Exportar (descargar)'));
+    var cp = el('div', 'pcard');
+    cp.append(el('h3', null, 'Publicar para todos'));
+    cp.append(el('p', 'small', 'Descarga el archivo contenido.json con tus actividades, ejercicios y recursos (sin cuentas ni correos). Luego súbelo a GitHub junto a index.html y todos verán tu contenido, desde cualquier dispositivo.'));
+    var bp = el('button', 'btn small', 'Descargar contenido.json'); bp.type = 'button';
+    bp.addEventListener('click', function () {
+      var datos = {}, n = 0;
+      PUB_COLS.forEach(function (k) { var v = localStorage.getItem(k); if (v) { datos[k] = v; n++; } });
+      var blob = new Blob([JSON.stringify({ app: 'zgdx', version: 1, fecha: new Date().toISOString(), datos: datos })], { type: 'application/json' });
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'contenido.json';
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      msg.textContent = 'Listo: contenido.json con ' + n + ' grupos. Ahora súbelo a GitHub (Add file → Upload files → Commit changes).';
+    });
+    cp.append(bp);
+    var c1 = el('div', 'pcard'); c1.style.marginTop = '14px';
+    c1.append(el('h3', null, 'Copia de seguridad (descargar)'));
     c1.append(el('p', 'small', 'Descarga un archivo con tus actividades, ejercicios y recursos de ESTA dirección. Hazlo en la dirección donde ya tienes tu contenido.'));
     var lb = el('label', 'trow'); lb.style.cursor = 'pointer'; lb.append(el('span', null, 'Incluir también jugadores (cuentas y puntos)'));
     var chk = el('input'); chk.type = 'checkbox'; chk.checked = false; chk.setAttribute('role', 'switch'); lb.append(chk, el('span', 'sw')); c1.append(lb);
     var bx = el('button', 'btn small', 'Descargar mis datos'); bx.type = 'button';
     bx.addEventListener('click', function () {
       var datos = {}, n = 0;
-      claves().forEach(function (k) { if (!chk.checked && k === 'zgdx:players') return; datos[k] = localStorage.getItem(k); n++; });
+      claves().forEach(function (k) { if (!chk.checked && (k === 'zgdx:players' || k === 'zgdx:emails')) return; datos[k] = localStorage.getItem(k); n++; });
       var blob = new Blob([JSON.stringify({ app: 'zgdx', version: 1, fecha: new Date().toISOString(), datos: datos })], { type: 'application/json' });
       var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'zgdx-datos-' + new Date().toISOString().slice(0, 10) + '.json';
       document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
@@ -2123,7 +2153,7 @@ body.authview .top{display:none}
     c1.append(bx);
     var c2 = el('div', 'pcard');
     c2.style.marginTop = '14px';
-    c2.append(el('h3', null, '2. Importar (cargar)'));
+    c2.append(el('h3', null, 'Importar una copia (cargar)'));
     c2.append(el('p', 'small', 'En la dirección nueva (por ejemplo zgdx.netlify.app/admin) elige el archivo descargado. Reemplaza el contenido que tenga esa dirección.'));
     var fi = el('input'); fi.type = 'file'; fi.accept = '.json,application/json'; fi.hidden = true;
     var bi = el('button', 'btn small', 'Elegir archivo e importar'); bi.type = 'button';
@@ -2145,7 +2175,7 @@ body.authview .top{display:none}
       rd.readAsText(file);
     });
     c2.append(bi, fi);
-    body.append(c1, c2, msg);
+    body.append(cp, c1, c2, msg);
   }
 
   function renderAdmin() {
